@@ -1,0 +1,469 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { adminFetch } from '@/lib/admin-auth';
+import {
+  FiSettings,
+  FiGlobe,
+  FiPhone,
+  FiTruck,
+  FiCreditCard,
+  FiSave,
+  FiUpload,
+  FiShield,
+  FiShare2
+} from 'react-icons/fi';
+import { FaWhatsapp } from 'react-icons/fa';
+import toast from 'react-hot-toast';
+
+export default function AdminSettingsPage() {
+  const [activeTab, setActiveTab] = useState('general');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [formData, setFormData] = useState({
+    siteName: "Jaya's Homemade Food and Masalas",
+    siteNameTa: 'ஜெயாவின் கைவண்ண உணவுகள் மற்றும் மசாலாக்கள்',
+    tagline: 'Pure Homemade Goodness ❤️',
+    taglineTa: 'பாரம்பரிய முறைப்படி வீட்டில் தூய்மையாக தயாரிக்கப்பட்டது',
+    announcement: '🌿 100% தூய கைமுறை தயாரிப்பு! புதிய ஆர்டர்களுக்கு உடனே டெலிவரி!',
+    bannerTitle: 'Taste of Pure Home-Cooked Goodness',
+    bannerSubtitle: 'Traditional homemade masalas, pickles & food crafted with love, pure ingredients and authentic regional flavours.',
+    logo: '',
+    bannerImage: '',
+    aboutText: '',
+    phone: '',
+    whatsappNumber: '',
+    email: '',
+    address: '',
+    city: '',
+    pincode: '',
+    instagram: '',
+    facebook: '',
+    youtube: '',
+    deliveryCharge: 40,
+    freeDeliveryMin: 500,
+    minOrderAmount: 100,
+    razorpayKeyId: '',
+    razorpaySecret: '',
+    whatsappApiKey: '',
+    primaryColor: '#D97706',
+    secondaryColor: '#92400E',
+    accentColor: '#FEF3C7',
+    isMaintenanceMode: false,
+  });
+
+  useEffect(() => {
+    fetch('/api/settings')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.data) {
+          setFormData((prev) => ({
+            ...prev,
+            ...data.data,
+            isMaintenanceMode: !!data.data.isMaintenanceMode,
+          }));
+        }
+      })
+      .catch(() => toast.error('Failed to load settings'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleChange = (field: string, value: any) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await adminFetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Website settings saved & updated live! 🎉');
+      } else {
+        toast.error(data.error || 'Failed to save settings');
+      }
+    } catch {
+      toast.error('Error saving settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const tabs = [
+    { id: 'general', label: 'General & Branding', icon: FiGlobe },
+    { id: 'contact', label: 'Contact & Social', icon: FiPhone },
+    { id: 'delivery', label: 'Delivery & Pricing', icon: FiTruck },
+    { id: 'payment', label: 'Razorpay & Payment', icon: FiCreditCard },
+    { id: 'whatsapp', label: 'WhatsApp API', icon: FaWhatsapp },
+  ];
+
+  if (loading) {
+    return (
+      <div className="py-20 text-center text-slate-400">
+        <div className="animate-spin text-3xl mb-2">⚙️</div>
+        Loading customization settings...
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 max-w-5xl mx-auto pb-16">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            Website Customization / இணையதள அமைப்புகள்
+          </h1>
+          <p className="text-slate-400 text-xs sm:text-sm mt-0.5">
+            Customize your brand name, banners, delivery rules, Razorpay keys, and WhatsApp integration.
+          </p>
+        </div>
+
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow-lg shadow-amber-600/20 transition flex items-center gap-2 disabled:opacity-50"
+        >
+          <FiSave className="w-4 h-4" />
+          {saving ? 'Saving...' : 'Save All Changes'}
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+                isActive
+                  ? 'bg-amber-600 text-white shadow'
+                  : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <form onSubmit={handleSave} className="bg-slate-950 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6">
+        {/* General & Branding */}
+        {activeTab === 'general' && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-black text-white border-b border-slate-800 pb-3">
+              General & Storefront Branding
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Brand / Store Name (English)
+                </label>
+                <input
+                  type="text"
+                  value={formData.siteName}
+                  onChange={(e) => handleChange('siteName', e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Store Name (தமிழ்)
+                </label>
+                <input
+                  type="text"
+                  value={formData.siteNameTa}
+                  onChange={(e) => handleChange('siteNameTa', e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Tagline (English)
+                </label>
+                <input
+                  type="text"
+                  value={formData.tagline}
+                  onChange={(e) => handleChange('tagline', e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Top Announcement Bar Text
+                </label>
+                <input
+                  type="text"
+                  value={formData.announcement}
+                  onChange={(e) => handleChange('announcement', e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1">
+                Homepage Hero Headline
+              </label>
+              <input
+                type="text"
+                value={formData.bannerTitle}
+                onChange={(e) => handleChange('bannerTitle', e.target.value)}
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1">
+                Homepage Hero Subtitle
+              </label>
+              <textarea
+                rows={2}
+                value={formData.bannerSubtitle}
+                onChange={(e) => handleChange('bannerSubtitle', e.target.value)}
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="pt-2 border-t border-slate-800">
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.isMaintenanceMode}
+                  onChange={(e) => handleChange('isMaintenanceMode', e.target.checked)}
+                  className="w-4 h-4 text-amber-600 rounded bg-slate-900 border-slate-700"
+                />
+                <div>
+                  <span className="text-sm font-bold text-white block">Maintenance Mode</span>
+                  <span className="text-xs text-slate-400">Temporarily pause customer orders while updating the store</span>
+                </div>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* Contact & Social */}
+        {activeTab === 'contact' && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-black text-white border-b border-slate-800 pb-3">
+              Contact & Social Media Links
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Phone Number</label>
+                <input
+                  type="text"
+                  value={formData.phone}
+                  onChange={(e) => handleChange('phone', e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  WhatsApp Number (for Customer Chat)
+                </label>
+                <input
+                  type="text"
+                  value={formData.whatsappNumber}
+                  onChange={(e) => handleChange('whatsappNumber', e.target.value)}
+                  placeholder="919876543210"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Email Address</label>
+                <input
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => handleChange('email', e.target.value)}
+                  placeholder="contact@jayasfood.com"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">City / Pincode</label>
+                <input
+                  type="text"
+                  value={formData.city}
+                  onChange={(e) => handleChange('city', e.target.value)}
+                  placeholder="Madurai, Tamil Nadu"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1">Kitchen / Store Address</label>
+              <textarea
+                rows={2}
+                value={formData.address}
+                onChange={(e) => handleChange('address', e.target.value)}
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-800">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Instagram URL</label>
+                <input
+                  type="text"
+                  value={formData.instagram}
+                  onChange={(e) => handleChange('instagram', e.target.value)}
+                  placeholder="https://instagram.com/..."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">Facebook URL</label>
+                <input
+                  type="text"
+                  value={formData.facebook}
+                  onChange={(e) => handleChange('facebook', e.target.value)}
+                  placeholder="https://facebook.com/..."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">YouTube URL</label>
+                <input
+                  type="text"
+                  value={formData.youtube}
+                  onChange={(e) => handleChange('youtube', e.target.value)}
+                  placeholder="https://youtube.com/..."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delivery & Pricing */}
+        {activeTab === 'delivery' && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-black text-white border-b border-slate-800 pb-3">
+              Delivery Rules & Charges
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Standard Delivery Charge (₹)
+                </label>
+                <input
+                  type="number"
+                  value={formData.deliveryCharge}
+                  onChange={(e) => handleChange('deliveryCharge', parseFloat(e.target.value) || 0)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Free Delivery Above (₹)
+                </label>
+                <input
+                  type="number"
+                  value={formData.freeDeliveryMin}
+                  onChange={(e) => handleChange('freeDeliveryMin', parseFloat(e.target.value) || 0)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Minimum Order Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  value={formData.minOrderAmount}
+                  onChange={(e) => handleChange('minOrderAmount', parseFloat(e.target.value) || 0)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Razorpay & Payment */}
+        {activeTab === 'payment' && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-black text-white border-b border-slate-800 pb-3">
+              Razorpay Payment Gateway Configuration
+            </h2>
+            <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-xs text-amber-200 leading-relaxed">
+              💡 <b>Razorpay Integration Ready:</b> Enter your live or test Razorpay Key ID &amp; Key Secret below. Once saved, customers can pay seamlessly via <b>UPI (GPay, PhonePe, Paytm), Credit/Debit Cards, and NetBanking</b>. Leave empty to run in simulated test mode.
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Razorpay Key ID
+                </label>
+                <input
+                  type="text"
+                  value={formData.razorpayKeyId}
+                  onChange={(e) => handleChange('razorpayKeyId', e.target.value)}
+                  placeholder="rzp_live_... or rzp_test_..."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Razorpay Key Secret
+                </label>
+                <input
+                  type="password"
+                  value={formData.razorpaySecret}
+                  onChange={(e) => handleChange('razorpaySecret', e.target.value)}
+                  placeholder="Enter Razorpay Key Secret"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white font-mono"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* WhatsApp API */}
+        {activeTab === 'whatsapp' && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-black text-white border-b border-slate-800 pb-3">
+              WhatsApp Order Notifications
+            </h2>
+            <div className="p-4 bg-green-500/10 border border-green-500/20 rounded-2xl text-xs text-green-300 leading-relaxed">
+              📱 <b>Built-in WhatsApp Updates:</b> Every time you change an order status in the Admin Panel, you can send an instant Tamil/English WhatsApp message with live tracking link directly to the customer&apos;s WhatsApp! If you also use an automated Cloud API provider, add your API Key below.
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1">
+                WhatsApp Business API Key / Token (Optional)
+              </label>
+              <input
+                type="password"
+                value={formData.whatsappApiKey}
+                onChange={(e) => handleChange('whatsappApiKey', e.target.value)}
+                placeholder="Optional Cloud API token for background auto-sending"
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white font-mono"
+              />
+            </div>
+          </div>
+        )}
+      </form>
+    </div>
+  );
+}

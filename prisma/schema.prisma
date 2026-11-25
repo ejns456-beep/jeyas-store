@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  nameTA      String    @default("")
+  image       String    @default("")
+  description String    @default("")
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  products    Product[]
+}
+
+model Product {
+  id          String           @id @default(cuid())
+  name        String
+  nameTA      String           @default("")
+  description String           @default("")
+  image       String           @default("")
+  images      String           @default("[]")
+  categoryId  String
+  category    Category         @relation(fields: [categoryId], references: [id])
+  isActive    Boolean          @default(true)
+  isFeatured  Boolean          @default(false)
+  rating      Float            @default(0)
+  reviewCount Int              @default(0)
+  sortOrder   Int              @default(0)
+  tags        String           @default("")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  variants    ProductVariant[]
+  favorites   Favorite[]
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+}
+
+model ProductVariant {
+  id         String      @id @default(cuid())
+  productId  String
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  label      String
+  weight     Float
+  unit       String      @default("g")
+  price      Float
+  offerPrice Float?
+  stock      Int         @default(100)
+  isActive   Boolean     @default(true)
+  sortOrder  Int         @default(0)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+}
+
+model Customer {
+  id             String     @id @default(cuid())
+  name           String
+  phone          String     @unique
+  email          String     @default("")
+  whatsappNumber String     @default("")
+  address        String     @default("")
+  city           String     @default("")
+  pincode        String     @default("")
+  latitude       Float?
+  longitude      Float?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  orders         Order[]
+  favorites      Favorite[]
+  cartItems      CartItem[]
+}
+
+model CartItem {
+  id        String         @id @default(cuid())
+  customerId String
+  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product        @relation(fields: [productId], references: [id])
+  variantId  String
+  variant    ProductVariant @relation(fields: [variantId], references: [id])
+  quantity   Int            @default(1)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([customerId, variantId])
+}
+
+model Favorite {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([customerId, productId])
+}
+
+model Order {
+  id              String               @id @default(cuid())
+  orderNumber     String               @unique
+  customerId      String
+  customer        Customer             @relation(fields: [customerId], references: [id])
+  status          String               @default("pending")
+  totalAmount     Float
+  deliveryCharge  Float                @default(0)
+  discount        Float                @default(0)
+  grandTotal      Float
+  paymentMethod   String               @default("cod")
+  paymentStatus   String               @default("pending")
+  razorpayOrderId String?
+  razorpayPaymentId String?
+  deliveryAddress String
+  city            String               @default("")
+  pincode         String               @default("")
+  customerName    String
+  customerPhone   String
+  whatsappNumber  String               @default("")
+  latitude        Float?
+  longitude       Float?
+  deliveryLatitude  Float?
+  deliveryLongitude Float?
+  notes           String               @default("")
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  items           OrderItem[]
+  statusHistory   OrderStatusHistory[]
+}
+
+model OrderItem {
+  id         String          @id @default(cuid())
+  orderId    String
+  order      Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product         @relation(fields: [productId], references: [id])
+  variantId  String
+  variant    ProductVariant  @relation(fields: [variantId], references: [id])
+  quantity   Int
+  price      Float
+  total      Float
+  productName String
+  variantLabel String
+  createdAt  DateTime        @default(now())
+}
+
+model OrderStatusHistory {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    String
+  message   String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model SiteSettings {
+  id              String @id @default("main")
+  siteName        String @default("Jaya's Homemade Food and Masalas")
+  siteNameTA      String @default("")
+  tagline         String @default("Homemade with Love")
+  taglineTA       String @default("")
+  logo            String @default("")
+  bannerImage     String @default("")
+  bannerTitle     String @default("")
+  bannerSubtitle  String @default("")
+  aboutText       String @default("")
+  phone           String @default("")
+  whatsappNumber  String @default("")
+  email           String @default("")
+  address         String @default("")
+  city            String @default("")
+  pincode         String @default("")
+  instagram       String @default("")
+  facebook        String @default("")
+  youtube         String @default("")
+  deliveryCharge  Float  @default(0)
+  freeDeliveryMin Float  @default(500)
+  minOrderAmount  Float  @default(100)
+  razorpayKeyId   String @default("")
+  razorpaySecret  String @default("")
+  whatsappApiKey  String @default("")
+  primaryColor    String @default("#D97706")
+  secondaryColor  String @default("#92400E")
+  accentColor     String @default("#FEF3C7")
+  heroImages      String @default("[]")
+  announcement    String @default("")
+  isMaintenanceMode Boolean @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}

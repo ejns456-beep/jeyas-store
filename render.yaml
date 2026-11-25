@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: jayas-homemade-food
+    runtime: docker
+    plan: starter
+    region: singapore
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_BASE_URL
+        sync: false
+    disk:
+      name: jayas-sqlite-data
+      mountPath: /app/prisma
+      sizeGB: 1
