@@ -8,11 +8,11 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
 
-    const order = db.prepare(
+    const order = (await db.prepare(
       'SELECT id, orderNumber, status, deliveryLatitude, deliveryLongitude, updatedAt FROM orders WHERE id = ?'
-    ).get(id) as any;
+    ).get(id)) as any;
 
     if (!order) {
       return NextResponse.json(
@@ -54,7 +54,7 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
     const { deliveryLatitude, deliveryLongitude } = await request.json();
 
     if (deliveryLatitude === undefined || deliveryLongitude === undefined) {
@@ -64,7 +64,7 @@ export async function PUT(
       );
     }
 
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+    const order = await db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
     if (!order) {
       return NextResponse.json(
         { success: false, error: 'Order not found' },
@@ -72,7 +72,7 @@ export async function PUT(
       );
     }
 
-    db.prepare(
+    await db.prepare(
       "UPDATE orders SET deliveryLatitude = ?, deliveryLongitude = ?, updatedAt = datetime('now') WHERE id = ?"
     ).run(deliveryLatitude, deliveryLongitude, id);
 

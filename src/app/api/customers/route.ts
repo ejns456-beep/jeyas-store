@@ -9,8 +9,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const db = getDb();
-    const customers = db.prepare(`
+    const db = await getDb();
+    const customers = await db.prepare(`
       SELECT c.*, 
         (SELECT COUNT(*) FROM orders WHERE customerId = c.id) as orderCount,
         (SELECT COALESCE(SUM(grandTotal), 0) FROM orders WHERE customerId = c.id AND paymentStatus = 'paid') as totalSpent
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
     const { name, phone, email, whatsappNumber, address, city, pincode, latitude, longitude } = body;
 
@@ -37,11 +37,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Phone number is required' }, { status: 400 });
     }
 
-    let customer = db.prepare('SELECT * FROM customers WHERE phone = ?').get(phone) as any;
+    let customer = (await db.prepare('SELECT * FROM customers WHERE phone = ?').get(phone)) as any;
 
     if (!customer) {
       const id = generateId();
-      db.prepare(`
+      await db.prepare(`
         INSERT INTO customers (id, name, phone, email, whatsappNumber, address, city, pincode, latitude, longitude)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
@@ -56,10 +56,10 @@ export async function POST(request: Request) {
         latitude || null,
         longitude || null
       );
-      customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+      customer = await db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
     } else {
       // Update details if provided
-      db.prepare(`
+      await db.prepare(`
         UPDATE customers
         SET name = COALESCE(NULLIF(?, ''), name),
             email = COALESCE(NULLIF(?, ''), email),
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
             updatedAt = datetime('now')
         WHERE id = ?
       `).run(name || '', email || '', whatsappNumber || '', address || '', city || '', pincode || '', latitude || null, longitude || null, customer.id);
-      customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer.id);
+      customer = await db.prepare('SELECT * FROM customers WHERE id = ?').get(customer.id);
     }
 
     return NextResponse.json({ success: true, data: customer });

@@ -8,14 +8,14 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
 
-    const order = db.prepare(`
+    const order = (await db.prepare(`
       SELECT o.*, c.name as customerNameFull, c.phone as customerPhoneFull
       FROM orders o
       LEFT JOIN customers c ON o.customerId = c.id
       WHERE o.id = ?
-    `).get(id) as any;
+    `).get(id)) as any;
 
     if (!order) {
       return NextResponse.json(
@@ -24,8 +24,8 @@ export async function GET(
       );
     }
 
-    const items = db.prepare('SELECT * FROM order_items WHERE orderId = ?').all(id);
-    const statusHistory = db.prepare(
+    const items = await db.prepare('SELECT * FROM order_items WHERE orderId = ?').all(id);
+    const statusHistory = await db.prepare(
       'SELECT * FROM order_status_history WHERE orderId = ? ORDER BY createdAt ASC'
     ).all(id);
 
@@ -55,7 +55,7 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
     const { status, message } = body;
 
@@ -67,7 +67,7 @@ export async function PUT(
       );
     }
 
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as any;
+    const order = (await db.prepare('SELECT * FROM orders WHERE id = ?').get(id)) as any;
     if (!order) {
       return NextResponse.json(
         { success: false, error: 'Order not found' },
@@ -76,24 +76,24 @@ export async function PUT(
     }
 
     // Update order status
-    db.prepare(
+    await db.prepare(
       "UPDATE orders SET status = ?, updatedAt = datetime('now') WHERE id = ?"
     ).run(status, id);
 
     // If delivered, mark payment as paid for COD
     if (status === 'delivered' && order.paymentMethod === 'cod') {
-      db.prepare(
+      await db.prepare(
         "UPDATE orders SET paymentStatus = 'paid', updatedAt = datetime('now') WHERE id = ?"
       ).run(id);
     }
 
     // Add status history entry
-    db.prepare(
+    await db.prepare(
       'INSERT INTO order_status_history (id, orderId, status, message) VALUES (?, ?, ?, ?)'
     ).run(generateId(), id, status, message || `Order status changed to ${status}`);
 
-    const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as any;
-    const statusHistory = db.prepare(
+    const updated = (await db.prepare('SELECT * FROM orders WHERE id = ?').get(id)) as any;
+    const statusHistory = await db.prepare(
       'SELECT * FROM order_status_history WHERE orderId = ? ORDER BY createdAt ASC'
     ).all(id);
 

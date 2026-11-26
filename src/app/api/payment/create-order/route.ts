@@ -10,8 +10,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Valid amount required' }, { status: 400 });
     }
 
-    const db = getDb();
-    const settings = db.prepare("SELECT razorpayKeyId, razorpaySecret FROM site_settings WHERE id = 'main'").get() as any;
+    const db = await getDb();
+    const settings = (await db.prepare("SELECT razorpayKeyId, razorpaySecret FROM site_settings WHERE id = 'main'").get()) as any;
 
     const key_id = process.env.RAZORPAY_KEY_ID || settings?.razorpayKeyId;
     const key_secret = process.env.RAZORPAY_KEY_SECRET || settings?.razorpaySecret;

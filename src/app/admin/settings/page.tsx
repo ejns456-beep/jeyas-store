@@ -44,6 +44,9 @@ export default function AdminSettingsPage() {
     deliveryCharge: 40,
     freeDeliveryMin: 500,
     minOrderAmount: 100,
+    deliveryPerKm: 10,
+    storeLatitude: '' as any,
+    storeLongitude: '' as any,
     razorpayKeyId: '',
     razorpaySecret: '',
     whatsappApiKey: '',
@@ -362,10 +365,21 @@ export default function AdminSettingsPage() {
               Delivery Rules & Charges
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="text-xs font-bold text-slate-300 block mb-1">
-                  Standard Delivery Charge (₹)
+                  Per-KM Delivery Charge (₹ / km)
+                </label>
+                <input
+                  type="number"
+                  value={formData.deliveryPerKm}
+                  onChange={(e) => handleChange('deliveryPerKm', parseFloat(e.target.value) || 0)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Base / Default Delivery Charge (₹)
                 </label>
                 <input
                   type="number"
@@ -376,7 +390,7 @@ export default function AdminSettingsPage() {
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-300 block mb-1">
-                  Free Delivery Above (₹)
+                  Free Delivery Above (₹) (0 = off)
                 </label>
                 <input
                   type="number"
@@ -395,6 +409,66 @@ export default function AdminSettingsPage() {
                   onChange={(e) => handleChange('minOrderAmount', parseFloat(e.target.value) || 0)}
                   className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white"
                 />
+              </div>
+            </div>
+
+            {/* Store Kitchen GPS for Distance Calculation */}
+            <div className="pt-4 border-t border-slate-800 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white">
+                    Store / Kitchen GPS Location (for ₹/km Distance Calculation)
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Set your kitchen GPS so customer delivery charges are calculated automatically based on distance (km × ₹{formData.deliveryPerKm}/km).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!navigator.geolocation) {
+                      toast.error('Geolocation not supported');
+                      return;
+                    }
+                    navigator.geolocation.getCurrentPosition(
+                      (pos) => {
+                        handleChange('storeLatitude', pos.coords.latitude);
+                        handleChange('storeLongitude', pos.coords.longitude);
+                        toast.success('📍 Kitchen GPS Location captured! Click Save All Changes.');
+                      },
+                      (err) => toast.error('GPS error: ' + err.message),
+                      { enableHighAccuracy: true }
+                    );
+                  }}
+                  className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition whitespace-nowrap"
+                >
+                  📍 Set Store Current GPS Location
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-400 block mb-1">Store Latitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={formData.storeLatitude ?? ''}
+                    onChange={(e) => handleChange('storeLatitude', e.target.value ? parseFloat(e.target.value) : null)}
+                    placeholder="e.g. 9.9252"
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-400 block mb-1">Store Longitude</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={formData.storeLongitude ?? ''}
+                    onChange={(e) => handleChange('storeLongitude', e.target.value ? parseFloat(e.target.value) : null)}
+                    placeholder="e.g. 78.1198"
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2 text-xs text-white"
+                  />
+                </div>
               </div>
             </div>
           </div>

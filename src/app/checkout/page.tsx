@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store';
+import { calculateDeliveryDetails } from '@/lib/distance';
 import { FiMapPin, FiPhone, FiUser, FiTruck, FiCreditCard, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -40,9 +41,16 @@ export default function CheckoutPage() {
   }, [phone, whatsappNumber]);
 
   const subtotal = getCartTotal();
-  const freeMin = settings.freeDeliveryMin ?? 500;
-  const baseDelivery = settings.deliveryCharge ?? 40;
-  const deliveryFee = (freeMin > 0 && subtotal >= freeMin) ? 0 : baseDelivery;
+  const { deliveryFee, distanceKm } = calculateDeliveryDetails({
+    subtotal,
+    deliveryCharge: settings.deliveryCharge,
+    freeDeliveryMin: settings.freeDeliveryMin,
+    deliveryPerKm: settings.deliveryPerKm,
+    storeLatitude: settings.storeLatitude,
+    storeLongitude: settings.storeLongitude,
+    customerLatitude: location?.lat ?? null,
+    customerLongitude: location?.lng ?? null,
+  });
   const grandTotal = subtotal + deliveryFee;
 
   if (cart.length === 0) {
@@ -564,7 +572,14 @@ export default function CheckoutPage() {
                   <span className="font-bold text-stone-900">₹{subtotal}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Delivery</span>
+                  <span>
+                    Delivery
+                    {distanceKm !== null && (
+                      <span className="text-[11px] text-amber-700 ml-1">
+                        ({distanceKm} km × ₹{settings.deliveryPerKm ?? 10}/km)
+                      </span>
+                    )}
+                  </span>
                   <span>
                     {deliveryFee === 0 ? (
                       <span className="text-green-600 font-bold">FREE</span>

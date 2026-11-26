@@ -4,7 +4,7 @@ import { getAdminFromRequest } from '@/lib/auth';
 
 export async function GET(request: Request) {
   try {
-    const db = getDb();
+    const db = await getDb();
     const { searchParams } = new URL(request.url);
     const categoryId = searchParams.get('categoryId');
     const search = searchParams.get('search');
@@ -36,16 +36,18 @@ export async function GET(request: Request) {
 
     query += ' ORDER BY p.sortOrder ASC, p.createdAt DESC';
 
-    const products = db.prepare(query).all(...params) as any[];
+    const products = (await db.prepare(query).all(...params)) as any[];
 
     // Attach variants to each product
     const variantStmt = db.prepare(
       'SELECT * FROM product_variants WHERE productId = ? AND isActive = 1 ORDER BY sortOrder ASC'
     );
-    const productsWithVariants = products.map((product) => ({
-      ...product,
-      variants: variantStmt.all(product.id),
-    }));
+    const productsWithVariants = await Promise.all(
+      products.map(async (product) => ({
+        ...product,
+        variants: await variantStmt.all(product.id),
+      }))
+    );
 
     return NextResponse.json({ success: true, data: productsWithVariants });
   } catch (error: any) {
@@ -66,7 +68,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
     const {
       name, nameTa, description, image, images, categoryId,
@@ -81,7 +83,7 @@ export async function POST(request: Request) {
     }
 
     const productId = generateId();
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO products (id, name, nameTa, description, image, images, categoryId, isActive, isFeatured, tags, sortOrder)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const v of variants) {
-        insertVariant.run(
+        await insertVariant.run(
           generateId(), productId, v.label, v.weight, v.unit || 'g',
           v.price, v.offerPrice || null, v.stock || 100,
           v.isActive !== undefined ? (v.isActive ? 1 : 0) : 1,
@@ -114,8 +116,8 @@ export async function POST(request: Request) {
       }
     }
 
-    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(productId) as any;
-    const productVariants = db.prepare('SELECT * FROM product_variants WHERE productId = ?').all(productId);
+    const product = (await db.prepare('SELECT * FROM products WHERE id = ?').get(productId)) as any;
+    const productVariants = await db.prepare('SELECT * FROM product_variants WHERE productId = ?').all(productId);
 
     return NextResponse.json({
       success: true,

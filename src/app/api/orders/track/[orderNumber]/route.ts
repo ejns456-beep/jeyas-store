@@ -7,14 +7,14 @@ export async function GET(
 ) {
   try {
     const { orderNumber } = await params;
-    const db = getDb();
+    const db = await getDb();
 
-    const order = db.prepare(`
+    const order = (await db.prepare(`
       SELECT id, orderNumber, status, totalAmount, deliveryCharge, grandTotal,
              paymentMethod, paymentStatus, customerName, deliveryAddress, city, pincode,
              deliveryLatitude, deliveryLongitude, createdAt, updatedAt
       FROM orders WHERE orderNumber = ?
-    `).get(orderNumber) as any;
+    `).get(orderNumber)) as any;
 
     if (!order) {
       return NextResponse.json(
@@ -23,11 +23,11 @@ export async function GET(
       );
     }
 
-    const items = db.prepare(
+    const items = await db.prepare(
       'SELECT productName, variantLabel, quantity, price, total FROM order_items WHERE orderId = ?'
     ).all(order.id);
 
-    const statusHistory = db.prepare(
+    const statusHistory = await db.prepare(
       'SELECT status, message, createdAt FROM order_status_history WHERE orderId = ? ORDER BY createdAt ASC'
     ).all(order.id);
 

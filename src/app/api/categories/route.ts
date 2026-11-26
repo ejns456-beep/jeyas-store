@@ -4,8 +4,8 @@ import { getAdminFromRequest } from '@/lib/auth';
 
 export async function GET() {
   try {
-    const db = getDb();
-    const categories = db.prepare(
+    const db = await getDb();
+    const categories = await db.prepare(
       'SELECT * FROM categories WHERE isActive = 1 ORDER BY sortOrder ASC, name ASC'
     ).all();
 
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
     const { name, nameTa, image, description, sortOrder, isActive } = body;
 
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     const id = generateId();
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO categories (id, name, nameTa, image, description, sortOrder, isActive)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       sortOrder || 0, isActive !== undefined ? (isActive ? 1 : 0) : 1
     );
 
-    const category = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    const category = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
 
     return NextResponse.json({ success: true, data: category }, { status: 201 });
   } catch (error: any) {

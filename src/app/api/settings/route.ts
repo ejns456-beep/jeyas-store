@@ -4,8 +4,8 @@ import { getAdminFromRequest } from '@/lib/auth';
 
 export async function GET() {
   try {
-    const db = getDb();
-    const settings = db.prepare("SELECT * FROM site_settings WHERE id = 'main'").get() as any;
+    const db = await getDb();
+    const settings = (await db.prepare("SELECT * FROM site_settings WHERE id = 'main'").get()) as any;
 
     if (!settings) {
       return NextResponse.json({ success: true, data: {} });
@@ -44,7 +44,7 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
 
     const allowedFields = [
@@ -53,6 +53,7 @@ export async function PUT(request: Request) {
       'phone', 'whatsappNumber', 'email', 'address', 'city', 'pincode',
       'instagram', 'facebook', 'youtube',
       'deliveryCharge', 'freeDeliveryMin', 'minOrderAmount',
+      'deliveryPerKm', 'storeLatitude', 'storeLongitude',
       'razorpayKeyId', 'razorpaySecret', 'whatsappApiKey',
       'primaryColor', 'secondaryColor', 'accentColor',
       'heroImages', 'announcement', 'isMaintenanceMode',
@@ -82,10 +83,10 @@ export async function PUT(request: Request) {
     if (updates.length > 0) {
       updates.push("updatedAt = datetime('now')");
       const query = `UPDATE site_settings SET ${updates.join(', ')} WHERE id = 'main'`;
-      db.prepare(query).run(...values);
+      await db.prepare(query).run(...values);
     }
 
-    const updated = db.prepare("SELECT * FROM site_settings WHERE id = 'main'").get();
+    const updated = await db.prepare("SELECT * FROM site_settings WHERE id = 'main'").get();
 
     return NextResponse.json({
       success: true,

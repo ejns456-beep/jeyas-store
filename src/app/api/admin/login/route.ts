@@ -14,8 +14,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const admin = db.prepare('SELECT * FROM admins WHERE username = ?').get(username) as any;
+    const db = await getDb();
+    const admin = (await db.prepare('SELECT * FROM admins WHERE username = ?').get(username)) as any;
 
     if (!admin) {
       return NextResponse.json(

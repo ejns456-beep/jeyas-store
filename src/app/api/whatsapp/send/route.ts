@@ -5,14 +5,14 @@ export async function POST(request: Request) {
   try {
     const { orderId, phone, status, customMessage, trackingUrl } = await request.json();
 
-    const db = getDb();
+    const db = await getDb();
     let order: any = null;
 
     if (orderId) {
-      order = db.prepare('SELECT * FROM orders WHERE id = ? OR orderNumber = ?').get(orderId, orderId);
+      order = await db.prepare('SELECT * FROM orders WHERE id = ? OR orderNumber = ?').get(orderId, orderId);
     }
 
-    const settings = db.prepare("SELECT siteName, whatsappApiKey, phone FROM site_settings WHERE id = 'main'").get() as any;
+    const settings = (await db.prepare("SELECT siteName, whatsappApiKey, phone FROM site_settings WHERE id = 'main'").get()) as any;
     const storeName = settings?.siteName || "Jaya's Homemade Food and Masalas";
 
     const targetPhone = phone || order?.whatsappNumber || order?.customerPhone;

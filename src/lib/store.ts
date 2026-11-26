@@ -40,6 +40,9 @@ export interface SiteSettings {
   deliveryCharge: number;
   freeDeliveryMin: number;
   minOrderAmount: number;
+  deliveryPerKm?: number;
+  storeLatitude?: number | null;
+  storeLongitude?: number | null;
   razorpayKeyId?: string;
   primaryColor?: string;
   announcement?: string;
@@ -142,6 +145,9 @@ export const useStore = create<AppState>()(
         deliveryCharge: 40,
         freeDeliveryMin: 500,
         minOrderAmount: 100,
+        deliveryPerKm: 10,
+        storeLatitude: null,
+        storeLongitude: null,
         primaryColor: '#D97706',
         announcement: '🌿 100% தூய கைமுறை தயாரிப்பு! புதிய ஆர்டர்களுக்கு உடனே டெலிவரி!',
       },

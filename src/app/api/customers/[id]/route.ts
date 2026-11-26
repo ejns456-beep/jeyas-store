@@ -7,14 +7,14 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const db = getDb();
-    const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id) as any;
+    const db = await getDb();
+    const customer = (await db.prepare('SELECT * FROM customers WHERE id = ?').get(id)) as any;
 
     if (!customer) {
       return NextResponse.json({ success: false, error: 'Customer not found' }, { status: 404 });
     }
 
-    const orders = db.prepare('SELECT * FROM orders WHERE customerId = ? ORDER BY createdAt DESC').all(id);
+    const orders = await db.prepare('SELECT * FROM orders WHERE customerId = ? ORDER BY createdAt DESC').all(id);
 
     return NextResponse.json({
       success: true,

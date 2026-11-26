@@ -15,8 +15,8 @@ export async function GET(request: Request) {
       );
     }
 
-    const db = getDb();
-    const items = db.prepare(`
+    const db = await getDb();
+    const items = await db.prepare(`
       SELECT ci.*, p.name as productName, p.image as productImage,
              pv.label as variantLabel, pv.weight, pv.unit, pv.price, pv.offerPrice
       FROM cart_items ci
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
     const { productId, variantId, quantity } = await request.json();
 
     if (!productId || !variantId) {
@@ -56,23 +56,23 @@ export async function POST(request: Request) {
     }
 
     // Check if already in cart
-    const existing = db.prepare(
+    const existing = (await db.prepare(
       'SELECT * FROM cart_items WHERE customerId = ? AND variantId = ?'
-    ).get(customerId, variantId) as any;
+    ).get(customerId, variantId)) as any;
 
     if (existing) {
-      db.prepare(
+      await db.prepare(
         'UPDATE cart_items SET quantity = quantity + ?, updatedAt = datetime(\'now\') WHERE id = ?'
       ).run(quantity || 1, existing.id);
     } else {
-      db.prepare(`
+      await db.prepare(`
         INSERT INTO cart_items (id, customerId, productId, variantId, quantity)
         VALUES (?, ?, ?, ?, ?)
       `).run(generateId(), customerId, productId, variantId, quantity || 1);
     }
 
     // Return updated cart
-    const items = db.prepare(`
+    const items = await db.prepare(`
       SELECT ci.*, p.name as productName, p.image as productImage,
              pv.label as variantLabel, pv.weight, pv.unit, pv.price, pv.offerPrice
       FROM cart_items ci
@@ -101,7 +101,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
     const { cartItemId, quantity } = await request.json();
 
     if (!cartItemId || !quantity) {
@@ -112,14 +112,14 @@ export async function PUT(request: Request) {
     }
 
     if (quantity < 1) {
-      db.prepare('DELETE FROM cart_items WHERE id = ? AND customerId = ?').run(cartItemId, customerId);
+      await db.prepare('DELETE FROM cart_items WHERE id = ? AND customerId = ?').run(cartItemId, customerId);
     } else {
-      db.prepare(
+      await db.prepare(
         'UPDATE cart_items SET quantity = ?, updatedAt = datetime(\'now\') WHERE id = ? AND customerId = ?'
       ).run(quantity, cartItemId, customerId);
     }
 
-    const items = db.prepare(`
+    const items = await db.prepare(`
       SELECT ci.*, p.name as productName, p.image as productImage,
              pv.label as variantLabel, pv.weight, pv.unit, pv.price, pv.offerPrice
       FROM cart_items ci
@@ -148,15 +148,15 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
     const { searchParams } = new URL(request.url);
     const cartItemId = searchParams.get('cartItemId');
 
     if (cartItemId) {
-      db.prepare('DELETE FROM cart_items WHERE id = ? AND customerId = ?').run(cartItemId, customerId);
+      await db.prepare('DELETE FROM cart_items WHERE id = ? AND customerId = ?').run(cartItemId, customerId);
     } else {
       // Clear entire cart
-      db.prepare('DELETE FROM cart_items WHERE customerId = ?').run(customerId);
+      await db.prepare('DELETE FROM cart_items WHERE customerId = ?').run(customerId);
     }
 
     return NextResponse.json({ success: true, data: { message: 'Item removed from cart' } });

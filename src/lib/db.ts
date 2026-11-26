@@ -1,22 +1,65 @@
-import Database from 'better-sqlite3';
-import path from 'path';
+import { createClient, Client } from '@libsql/client';
+import bcrypt from 'bcryptjs';
 
-const DB_PATH = path.join(process.cwd(), 'prisma', 'dev.db');
-
-let db: Database.Database | null = null;
-
-export function getDb(): Database.Database {
-  if (!db) {
-    db = new Database(DB_PATH);
-    db.pragma('journal_mode = WAL');
-    db.pragma('foreign_keys = ON');
-    initDb(db);
-  }
-  return db;
+export interface PreparedStatement {
+  get: (...params: any[]) => Promise<any>;
+  all: (...params: any[]) => Promise<any[]>;
+  run: (...params: any[]) => Promise<{ changes: number }>;
 }
 
-function initDb(db: Database.Database) {
-  db.exec(`
+export interface DbAdapter {
+  prepare: (sql: string) => PreparedStatement;
+  exec: (sql: string) => Promise<void>;
+}
+
+let client: Client | null = null;
+let initPromise: Promise<void> | null = null;
+
+function getClient(): Client {
+  if (!client) {
+    const url = process.env.TURSO_DATABASE_URL || 'file:./prisma/dev.db';
+    const authToken = process.env.TURSO_AUTH_TOKEN;
+    client = createClient({
+      url,
+      ...(authToken ? { authToken } : {}),
+    });
+  }
+  return client;
+}
+
+export async function getDb(): Promise<DbAdapter> {
+  const c = getClient();
+  if (!initPromise) {
+    initPromise = initDb(c).catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  await initPromise;
+
+  return {
+    prepare: (sql: string): PreparedStatement => ({
+      get: async (...params: any[]) => {
+        const res = await c.execute({ sql, args: params });
+        return res.rows[0] ? { ...res.rows[0] } : undefined;
+      },
+      all: async (...params: any[]) => {
+        const res = await c.execute({ sql, args: params });
+        return res.rows.map((r) => ({ ...r }));
+      },
+      run: async (...params: any[]) => {
+        const res = await c.execute({ sql, args: params });
+        return { changes: res.rowsAffected };
+      },
+    }),
+    exec: async (sql: string) => {
+      await c.executeMultiple(sql);
+    },
+  };
+}
+
+async function initDb(c: Client) {
+  await c.executeMultiple(`
     CREATE TABLE IF NOT EXISTS admins (
       id TEXT PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
@@ -188,6 +231,9 @@ function initDb(db: Database.Database) {
       deliveryCharge REAL DEFAULT 40,
       freeDeliveryMin REAL DEFAULT 500,
       minOrderAmount REAL DEFAULT 100,
+      deliveryPerKm REAL DEFAULT 10,
+      storeLatitude REAL,
+      storeLongitude REAL,
       razorpayKeyId TEXT DEFAULT '',
       razorpaySecret TEXT DEFAULT '',
       whatsappApiKey TEXT DEFAULT '',
@@ -201,23 +247,37 @@ function initDb(db: Database.Database) {
       updatedAt TEXT DEFAULT (datetime('now'))
     );
 
-    -- Insert default settings if not exists
     INSERT OR IGNORE INTO site_settings (id) VALUES ('main');
   `);
 
-  // Seed admin if not exists
-  const admin = db.prepare('SELECT id FROM admins LIMIT 1').get();
-  if (!admin) {
-    const bcrypt = require('bcryptjs');
-    const hashedPassword = bcrypt.hashSync('admin123', 10);
-    db.prepare('INSERT INTO admins (id, username, password, name) VALUES (?, ?, ?, ?)').run(
-      generateId(), 'admin', hashedPassword, 'Jaya Admin'
-    );
+  // Safe migrations for existing databases
+  const alterColumns = [
+    'ALTER TABLE site_settings ADD COLUMN deliveryPerKm REAL DEFAULT 10',
+    'ALTER TABLE site_settings ADD COLUMN storeLatitude REAL',
+    'ALTER TABLE site_settings ADD COLUMN storeLongitude REAL',
+  ];
+  for (const stmt of alterColumns) {
+    try {
+      await c.execute(stmt);
+    } catch {
+      // Column already exists
+    }
   }
 
-  // Seed categories if not exists
-  const catCount = db.prepare('SELECT COUNT(*) as count FROM categories').get() as any;
-  if (catCount.count === 0) {
+  // Seed admin if not exists
+  const adminRes = await c.execute('SELECT id FROM admins LIMIT 1');
+  if (adminRes.rows.length === 0) {
+    const hashedPassword = bcrypt.hashSync('admin123', 10);
+    await c.execute({
+      sql: 'INSERT INTO admins (id, username, password, name) VALUES (?, ?, ?, ?)',
+      args: [generateId(), 'admin', hashedPassword, 'Jaya Admin'],
+    });
+  }
+
+  // Seed categories & products if not exists
+  const catRes = await c.execute('SELECT COUNT(*) as count FROM categories');
+  const catCount = Number(catRes.rows[0]?.count || 0);
+  if (catCount === 0) {
     const categories = [
       { name: 'Masala Powders', nameTa: 'மசாலா பொடிகள்', sortOrder: 1 },
       { name: 'Pickles', nameTa: 'ஊறுகாய்', sortOrder: 2 },
@@ -226,16 +286,18 @@ function initDb(db: Database.Database) {
       { name: 'Rice & Grains', nameTa: 'அரிசி & தானியங்கள்', sortOrder: 5 },
       { name: 'Sweets', nameTa: 'இனிப்புகள்', sortOrder: 6 },
     ];
-    const insertCat = db.prepare('INSERT INTO categories (id, name, nameTa, sortOrder) VALUES (?, ?, ?, ?)');
     for (const cat of categories) {
-      insertCat.run(generateId(), cat.name, cat.nameTa, cat.sortOrder);
+      await c.execute({
+        sql: 'INSERT INTO categories (id, name, nameTa, sortOrder) VALUES (?, ?, ?, ?)',
+        args: [generateId(), cat.name, cat.nameTa, cat.sortOrder],
+      });
     }
 
-    // Seed sample products
-    const cats = db.prepare('SELECT id, name FROM categories').all() as any[];
-    const masalaCat = cats.find((c: any) => c.name === 'Masala Powders');
-    const pickleCat = cats.find((c: any) => c.name === 'Pickles');
-    const snacksCat = cats.find((c: any) => c.name === 'Snacks');
+    const catsRes = await c.execute('SELECT id, name FROM categories');
+    const cats = catsRes.rows as any[];
+    const masalaCat = cats.find((c) => c.name === 'Masala Powders');
+    const pickleCat = cats.find((c) => c.name === 'Pickles');
+    const snacksCat = cats.find((c) => c.name === 'Snacks');
 
     if (masalaCat) {
       const products = [
@@ -248,16 +310,24 @@ function initDb(db: Database.Database) {
         { name: 'Coriander Powder', desc: 'Freshly ground coriander powder', featured: 0 },
         { name: 'Garam Masala', desc: 'Premium garam masala blend', featured: 1 },
       ];
-      const insertProd = db.prepare('INSERT INTO products (id, name, description, categoryId, isFeatured) VALUES (?, ?, ?, ?, ?)');
-      const insertVar = db.prepare('INSERT INTO product_variants (id, productId, label, weight, unit, price, offerPrice, sortOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-
       for (const p of products) {
         const pid = generateId();
-        insertProd.run(pid, p.name, p.desc, masalaCat.id, p.featured);
-        insertVar.run(generateId(), pid, '100g Pack', 100, 'g', 60, 55, 1);
-        insertVar.run(generateId(), pid, '250g Pack', 250, 'g', 140, 125, 2);
-        insertVar.run(generateId(), pid, '500g Pack', 500, 'g', 260, 240, 3);
-        insertVar.run(generateId(), pid, '1 Kg Pack', 1000, 'g', 499, 449, 4);
+        await c.execute({
+          sql: 'INSERT INTO products (id, name, description, categoryId, isFeatured) VALUES (?, ?, ?, ?, ?)',
+          args: [pid, p.name, p.desc, masalaCat.id, p.featured],
+        });
+        const vars = [
+          ['100g Pack', 100, 60, 55, 1],
+          ['250g Pack', 250, 140, 125, 2],
+          ['500g Pack', 500, 260, 240, 3],
+          ['1 Kg Pack', 1000, 499, 449, 4],
+        ];
+        for (const v of vars) {
+          await c.execute({
+            sql: 'INSERT INTO product_variants (id, productId, label, weight, unit, price, offerPrice, sortOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            args: [generateId(), pid, v[0], v[1], 'g', v[2], v[3], v[4]],
+          });
+        }
       }
     }
 
@@ -267,14 +337,23 @@ function initDb(db: Database.Database) {
         { name: 'Lemon Pickle', desc: 'Tangy lemon pickle made with fresh lemons', featured: 0 },
         { name: 'Mixed Vegetable Pickle', desc: 'Assorted vegetable pickle blend', featured: 1 },
       ];
-      const insertProd = db.prepare('INSERT INTO products (id, name, description, categoryId, isFeatured) VALUES (?, ?, ?, ?, ?)');
-      const insertVar = db.prepare('INSERT INTO product_variants (id, productId, label, weight, unit, price, offerPrice, sortOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
       for (const p of pickles) {
         const pid = generateId();
-        insertProd.run(pid, p.name, p.desc, pickleCat.id, p.featured);
-        insertVar.run(generateId(), pid, '250g Jar', 250, 'g', 150, 135, 1);
-        insertVar.run(generateId(), pid, '500g Jar', 500, 'g', 280, 250, 2);
-        insertVar.run(generateId(), pid, '1 Kg Jar', 1000, 'g', 520, 475, 3);
+        await c.execute({
+          sql: 'INSERT INTO products (id, name, description, categoryId, isFeatured) VALUES (?, ?, ?, ?, ?)',
+          args: [pid, p.name, p.desc, pickleCat.id, p.featured],
+        });
+        const vars = [
+          ['250g Jar', 250, 150, 135, 1],
+          ['500g Jar', 500, 280, 250, 2],
+          ['1 Kg Jar', 1000, 520, 475, 3],
+        ];
+        for (const v of vars) {
+          await c.execute({
+            sql: 'INSERT INTO product_variants (id, productId, label, weight, unit, price, offerPrice, sortOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            args: [generateId(), pid, v[0], v[1], 'g', v[2], v[3], v[4]],
+          });
+        }
       }
     }
 
@@ -283,13 +362,22 @@ function initDb(db: Database.Database) {
         { name: 'Murukku', desc: 'Crispy homemade murukku', featured: 1 },
         { name: 'Mixture', desc: 'South Indian mixture, crunchy and spicy', featured: 0 },
       ];
-      const insertProd = db.prepare('INSERT INTO products (id, name, description, categoryId, isFeatured) VALUES (?, ?, ?, ?, ?)');
-      const insertVar = db.prepare('INSERT INTO product_variants (id, productId, label, weight, unit, price, offerPrice, sortOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
       for (const p of snacks) {
         const pid = generateId();
-        insertProd.run(pid, p.name, p.desc, snacksCat.id, p.featured);
-        insertVar.run(generateId(), pid, '200g Pack', 200, 'g', 120, 110, 1);
-        insertVar.run(generateId(), pid, '500g Pack', 500, 'g', 280, 250, 2);
+        await c.execute({
+          sql: 'INSERT INTO products (id, name, description, categoryId, isFeatured) VALUES (?, ?, ?, ?, ?)',
+          args: [pid, p.name, p.desc, snacksCat.id, p.featured],
+        });
+        const vars = [
+          ['200g Pack', 200, 120, 110, 1],
+          ['500g Pack', 500, 280, 250, 2],
+        ];
+        for (const v of vars) {
+          await c.execute({
+            sql: 'INSERT INTO product_variants (id, productId, label, weight, unit, price, offerPrice, sortOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            args: [generateId(), pid, v[0], v[1], 'g', v[2], v[3], v[4]],
+          });
+        }
       }
     }
   }

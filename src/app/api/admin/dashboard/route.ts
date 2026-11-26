@@ -12,15 +12,15 @@ export async function GET(request: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
 
-    const totalOrders = (db.prepare('SELECT COUNT(*) as count FROM orders').get() as any).count;
-    const revenue = (db.prepare('SELECT COALESCE(SUM(grandTotal), 0) as total FROM orders WHERE paymentStatus = ?').get('paid') as any).total;
-    const pendingOrders = (db.prepare("SELECT COUNT(*) as count FROM orders WHERE status = 'pending'").get() as any).count;
-    const totalCustomers = (db.prepare('SELECT COUNT(*) as count FROM customers').get() as any).count;
-    const totalProducts = (db.prepare('SELECT COUNT(*) as count FROM products').get() as any).count;
+    const totalOrders = ((await db.prepare('SELECT COUNT(*) as count FROM orders').get()) as any).count;
+    const revenue = ((await db.prepare('SELECT COALESCE(SUM(grandTotal), 0) as total FROM orders WHERE paymentStatus = ?').get('paid')) as any).total;
+    const pendingOrders = ((await db.prepare("SELECT COUNT(*) as count FROM orders WHERE status = 'pending'").get()) as any).count;
+    const totalCustomers = ((await db.prepare('SELECT COUNT(*) as count FROM customers').get()) as any).count;
+    const totalProducts = ((await db.prepare('SELECT COUNT(*) as count FROM products').get()) as any).count;
 
-    const recentOrders = db.prepare(`
+    const recentOrders = await db.prepare(`
       SELECT o.*, c.name as customerNameFull, c.phone as customerPhoneFull
       FROM orders o
       LEFT JOIN customers c ON o.customerId = c.id

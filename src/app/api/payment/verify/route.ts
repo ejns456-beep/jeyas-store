@@ -11,8 +11,8 @@ export async function POST(request: Request) {
       orderId,
     } = await request.json();
 
-    const db = getDb();
-    const settings = db.prepare("SELECT razorpaySecret FROM site_settings WHERE id = 'main'").get() as any;
+    const db = await getDb();
+    const settings = (await db.prepare("SELECT razorpaySecret FROM site_settings WHERE id = 'main'").get()) as any;
     const secret = process.env.RAZORPAY_KEY_SECRET || settings?.razorpaySecret;
 
     // If test mode or secret configured
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     }
 
     if (orderId) {
-      db.prepare(`
+      await db.prepare(`
         UPDATE orders
         SET paymentStatus = 'paid',
             status = 'accepted',
@@ -44,9 +44,9 @@ export async function POST(request: Request) {
       `).run(razorpay_order_id, razorpay_payment_id, orderId, orderId);
 
       // Add status history
-      const order = db.prepare('SELECT id FROM orders WHERE id = ? OR orderNumber = ?').get(orderId, orderId) as any;
+      const order = (await db.prepare('SELECT id FROM orders WHERE id = ? OR orderNumber = ?').get(orderId, orderId)) as any;
       if (order) {
-        db.prepare(`
+        await db.prepare(`
           INSERT INTO order_status_history (id, orderId, status, message, createdAt)
           VALUES (?, ?, 'accepted', 'Payment verified via Razorpay. Order confirmed!', datetime('now'))
         `).run('hist_' + Date.now(), order.id);

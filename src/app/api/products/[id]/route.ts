@@ -8,14 +8,14 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
 
-    const product = db.prepare(`
+    const product = (await db.prepare(`
       SELECT p.*, c.name as categoryName
       FROM products p
       LEFT JOIN categories c ON p.categoryId = c.id
       WHERE p.id = ?
-    `).get(id) as any;
+    `).get(id)) as any;
 
     if (!product) {
       return NextResponse.json(
@@ -24,7 +24,7 @@ export async function GET(
       );
     }
 
-    const variants = db.prepare(
+    const variants = await db.prepare(
       'SELECT * FROM product_variants WHERE productId = ? ORDER BY sortOrder ASC'
     ).all(id);
 
@@ -54,10 +54,10 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
 
-    const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+    const existing = await db.prepare('SELECT * FROM products WHERE id = ?').get(id);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Product not found' },
@@ -70,7 +70,7 @@ export async function PUT(
       isActive, isFeatured, tags, sortOrder, variants: bodyVariants,
     } = body;
 
-    db.prepare(`
+    await db.prepare(`
       UPDATE products SET
         name = COALESCE(?, name),
         nameTa = COALESCE(?, nameTa),
@@ -100,13 +100,14 @@ export async function PUT(
 
     // Update product variants if provided
     if (Array.isArray(bodyVariants) && bodyVariants.length > 0) {
-      db.prepare('DELETE FROM product_variants WHERE productId = ?').run(id);
+      await db.prepare('DELETE FROM product_variants WHERE productId = ?').run(id);
       const insertVariant = db.prepare(`
         INSERT INTO product_variants (id, productId, label, weight, unit, price, offerPrice, stock, isActive, sortOrder)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      bodyVariants.forEach((v: any, idx: number) => {
-        insertVariant.run(
+      for (let idx = 0; idx < bodyVariants.length; idx++) {
+        const v = bodyVariants[idx];
+        await insertVariant.run(
           v.id || generateId(),
           id,
           v.label || '250g Pack',
@@ -118,11 +119,11 @@ export async function PUT(
           v.isActive !== undefined ? (v.isActive ? 1 : 0) : 1,
           idx + 1
         );
-      });
+      }
     }
 
-    const updated = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as any;
-    const variants = db.prepare('SELECT * FROM product_variants WHERE productId = ?').all(id);
+    const updated = (await db.prepare('SELECT * FROM products WHERE id = ?').get(id)) as any;
+    const variants = await db.prepare('SELECT * FROM product_variants WHERE productId = ?').all(id);
 
     return NextResponse.json({
       success: true,
@@ -150,9 +151,9 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
 
-    const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+    const existing = await db.prepare('SELECT * FROM products WHERE id = ?').get(id);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Product not found' },
@@ -160,8 +161,8 @@ export async function DELETE(
       );
     }
 
-    db.prepare('DELETE FROM product_variants WHERE productId = ?').run(id);
-    db.prepare('DELETE FROM products WHERE id = ?').run(id);
+    await db.prepare('DELETE FROM product_variants WHERE productId = ?').run(id);
+    await db.prepare('DELETE FROM products WHERE id = ?').run(id);
 
     return NextResponse.json({ success: true, data: { message: 'Product deleted' } });
   } catch (error: any) {

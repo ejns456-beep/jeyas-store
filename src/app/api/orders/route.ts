@@ -1,20 +1,21 @@
 import { NextResponse } from 'next/server';
 import { getDb, generateId } from '@/lib/db';
 import { getAdminFromRequest } from '@/lib/auth';
+import { calculateDeliveryDetails } from '@/lib/distance';
 
 function getCustomerId(request: Request): string | null {
   return request.headers.get('x-customer-id');
 }
 
-function generateOrderNumber(db: any): string {
+async function generateOrderNumber(db: any): Promise<string> {
   const today = new Date();
   const dateStr = today.getFullYear().toString() +
     (today.getMonth() + 1).toString().padStart(2, '0') +
     today.getDate().toString().padStart(2, '0');
 
-  const todayCount = (db.prepare(
+  const todayCount = ((await db.prepare(
     "SELECT COUNT(*) as count FROM orders WHERE orderNumber LIKE ?"
-  ).get(`JHF-${dateStr}-%`) as any).count;
+  ).get(`JHF-${dateStr}-%`)) as any).count;
 
   const seq = (todayCount + 1).toString().padStart(4, '0');
   return `JHF-${dateStr}-${seq}`;
@@ -22,7 +23,7 @@ function generateOrderNumber(db: any): string {
 
 export async function GET(request: Request) {
   try {
-    const db = getDb();
+    const db = await getDb();
     const admin = getAdminFromRequest(request);
     const customerId = getCustomerId(request);
 
@@ -71,12 +72,12 @@ export async function GET(request: Request) {
       );
     }
 
-    const total = (db.prepare(countQuery).get(...countParams) as any).count;
+    const total = ((await db.prepare(countQuery).get(...countParams)) as any).count;
 
     query += ' ORDER BY createdAt DESC LIMIT ? OFFSET ?';
     params.push(limit, offset);
 
-    const orders = db.prepare(query).all(...params);
+    const orders = await db.prepare(query).all(...params);
 
     return NextResponse.json({
       success: true,
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
     const {
       deliveryAddress, city, pincode, customerName, customerPhone,
@@ -125,18 +126,18 @@ export async function POST(request: Request) {
     }
 
     // Get settings for delivery charge calculation
-    const settings = db.prepare("SELECT * FROM site_settings WHERE id = 'main'").get() as any;
+    const settings = (await db.prepare("SELECT * FROM site_settings WHERE id = 'main'").get()) as any;
 
     // Determine items: either from buy-now or from cart
     let orderItems: any[] = [];
     if (buyNowItems && Array.isArray(buyNowItems) && buyNowItems.length > 0) {
       for (const item of buyNowItems) {
-        const variant = db.prepare(`
+        const variant = (await db.prepare(`
           SELECT pv.*, p.name as productName
           FROM product_variants pv
           JOIN products p ON pv.productId = p.id
           WHERE pv.id = ?
-        `).get(item.variantId) as any;
+        `).get(item.variantId)) as any;
 
         if (!variant) continue;
         const price = variant.offerPrice || variant.price;
@@ -152,14 +153,14 @@ export async function POST(request: Request) {
       }
     } else {
       // From cart
-      const cartItems = db.prepare(`
+      const cartItems = (await db.prepare(`
         SELECT ci.*, p.name as productName, pv.label as variantLabel,
                pv.price, pv.offerPrice
         FROM cart_items ci
         JOIN products p ON ci.productId = p.id
         JOIN product_variants pv ON ci.variantId = pv.id
         WHERE ci.customerId = ?
-      `).all(customerId) as any[];
+      `).all(customerId)) as any[];
 
       if (cartItems.length === 0) {
         return NextResponse.json(
@@ -190,17 +191,24 @@ export async function POST(request: Request) {
     }
 
     const totalAmount = orderItems.reduce((sum, item) => sum + item.total, 0);
-    const freeMin = settings?.freeDeliveryMin ?? 500;
-    const baseDelivery = settings?.deliveryCharge ?? 40;
-    const deliveryCharge = (freeMin > 0 && totalAmount >= freeMin) ? 0 : baseDelivery;
+    const { deliveryFee: deliveryCharge } = calculateDeliveryDetails({
+      subtotal: totalAmount,
+      deliveryCharge: settings?.deliveryCharge,
+      freeDeliveryMin: settings?.freeDeliveryMin,
+      deliveryPerKm: settings?.deliveryPerKm,
+      storeLatitude: settings?.storeLatitude,
+      storeLongitude: settings?.storeLongitude,
+      customerLatitude: latitude ?? null,
+      customerLongitude: longitude ?? null,
+    });
     const grandTotal = totalAmount + deliveryCharge;
 
     const orderId = generateId();
-    const orderNumber = generateOrderNumber(db);
+    const orderNumber = await generateOrderNumber(db);
     const resolvedPaymentStatus = paymentStatus || 'pending';
     const resolvedStatus = resolvedPaymentStatus === 'paid' ? 'accepted' : 'pending';
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO orders (id, orderNumber, customerId, status, totalAmount, deliveryCharge, grandTotal,
         paymentMethod, paymentStatus, razorpayOrderId, razorpayPaymentId,
         deliveryAddress, city, pincode, customerName, customerPhone,
@@ -220,24 +228,24 @@ export async function POST(request: Request) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const item of orderItems) {
-      insertItem.run(
+      await insertItem.run(
         generateId(), orderId, item.productId, item.variantId,
         item.quantity, item.price, item.total, item.productName, item.variantLabel
       );
     }
 
     // Add initial status history
-    db.prepare(
+    await db.prepare(
       'INSERT INTO order_status_history (id, orderId, status, message) VALUES (?, ?, ?, ?)'
-    ).run(generateId(), orderId, 'pending', 'Order placed successfully');
+    ).run(generateId(), orderId, resolvedStatus, resolvedStatus === 'accepted' ? 'Payment verified & order confirmed' : 'Order placed successfully');
 
     // Clear cart if ordered from cart
     if (!buyNowItems) {
-      db.prepare('DELETE FROM cart_items WHERE customerId = ?').run(customerId);
+      await db.prepare('DELETE FROM cart_items WHERE customerId = ?').run(customerId);
     }
 
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
-    const items = db.prepare('SELECT * FROM order_items WHERE orderId = ?').all(orderId);
+    const order = (await db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId)) as any;
+    const items = await db.prepare('SELECT * FROM order_items WHERE orderId = ?').all(orderId);
 
     return NextResponse.json({
       success: true,

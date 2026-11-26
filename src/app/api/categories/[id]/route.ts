@@ -8,9 +8,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
 
-    const category = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    const category = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
     if (!category) {
       return NextResponse.json(
         { success: false, error: 'Category not found' },
@@ -41,10 +41,10 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
     const body = await request.json();
 
-    const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    const existing = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Category not found' },
@@ -54,7 +54,7 @@ export async function PUT(
 
     const { name, nameTa, image, description, sortOrder, isActive } = body;
 
-    db.prepare(`
+    await db.prepare(`
       UPDATE categories SET
         name = COALESCE(?, name),
         nameTa = COALESCE(?, nameTa),
@@ -74,7 +74,7 @@ export async function PUT(
       id
     );
 
-    const updated = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    const updated = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
@@ -99,9 +99,9 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const db = getDb();
+    const db = await getDb();
 
-    const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    const existing = await db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
     if (!existing) {
       return NextResponse.json(
         { success: false, error: 'Category not found' },
@@ -110,9 +110,9 @@ export async function DELETE(
     }
 
     // Check if any products use this category
-    const productCount = (db.prepare(
+    const productCount = ((await db.prepare(
       'SELECT COUNT(*) as count FROM products WHERE categoryId = ?'
-    ).get(id) as any).count;
+    ).get(id)) as any).count;
 
     if (productCount > 0) {
       return NextResponse.json(
@@ -121,7 +121,7 @@ export async function DELETE(
       );
     }
 
-    db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+    await db.prepare('DELETE FROM categories WHERE id = ?').run(id);
 
     return NextResponse.json({ success: true, data: { message: 'Category deleted' } });
   } catch (error: any) {
