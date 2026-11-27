@@ -59,9 +59,9 @@ export function calculateDeliveryDetails(params: DeliveryCalcParams): {
   if (distanceKm !== null && perKm >= 0) {
     const kmFee = Math.round(distanceKm * perKm);
     return {
-      deliveryFee: Math.max(baseCharge, kmFee),
+      deliveryFee: kmFee,
       distanceKm,
-      isFreeDelivery: kmFee === 0 && baseCharge === 0,
+      isFreeDelivery: kmFee === 0,
     };
   }
 
