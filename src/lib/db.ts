@@ -15,10 +15,32 @@ export interface DbAdapter {
 let client: Client | null = null;
 let initPromise: Promise<void> | null = null;
 
+function cleanEnvUrl(raw?: string): string {
+  if (!raw) return 'file:./prisma/dev.db';
+  let cleaned = raw.trim().replace(/^["']|["']$/g, '').trim();
+  if (cleaned.startsWith('TURSO_DATABASE_URL=')) {
+    cleaned = cleaned.slice('TURSO_DATABASE_URL='.length).trim().replace(/^["']|["']$/g, '').trim();
+  }
+  if (!cleaned) return 'file:./prisma/dev.db';
+  if (!/^(libsql|https?|wss?|file):/.test(cleaned) && cleaned.includes('.')) {
+    cleaned = 'libsql://' + cleaned;
+  }
+  return cleaned;
+}
+
+function cleanEnvToken(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  let cleaned = raw.trim().replace(/^["']|["']$/g, '').trim();
+  if (cleaned.startsWith('TURSO_AUTH_TOKEN=')) {
+    cleaned = cleaned.slice('TURSO_AUTH_TOKEN='.length).trim().replace(/^["']|["']$/g, '').trim();
+  }
+  return cleaned || undefined;
+}
+
 function getClient(): Client {
   if (!client) {
-    const url = process.env.TURSO_DATABASE_URL || 'file:./prisma/dev.db';
-    const authToken = process.env.TURSO_AUTH_TOKEN;
+    const url = cleanEnvUrl(process.env.TURSO_DATABASE_URL);
+    const authToken = cleanEnvToken(process.env.TURSO_AUTH_TOKEN);
     client = createClient({
       url,
       ...(authToken ? { authToken } : {}),
