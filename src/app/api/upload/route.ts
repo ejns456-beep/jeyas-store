@@ -9,10 +9,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'No file uploaded' }, { status: 400 });
     }
 
-    // Limit to 2MB so images persist cleanly in the database across cloud restarts
-    if (file.size > 2 * 1024 * 1024) {
+    // Limit to 8MB so images and short promo videos persist in the database
+    if (file.size > 8 * 1024 * 1024) {
       return NextResponse.json(
-        { success: false, error: 'Image size must be under 2MB' },
+        { success: false, error: 'File size must be under 8MB' },
         { status: 400 }
       );
     }
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: { url: dataUrl, filename: file.name },
+      data: { url: dataUrl, filename: file.name, mimeType },
     });
   } catch (error: any) {
     return NextResponse.json(

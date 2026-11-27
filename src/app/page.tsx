@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ProductCard from '@/components/ProductCard';
+import BannerSlider from '@/components/BannerSlider';
 import { useStore } from '@/lib/store';
 import { FiArrowRight, FiShield, FiHeart, FiTruck, FiSearch, FiMapPin } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
@@ -47,6 +48,9 @@ export default function HomePage() {
 
   return (
     <div className="space-y-16 pb-20">
+      {/* Promotional Offer & New Launch Banner Slider */}
+      <BannerSlider slides={settings.heroImages || []} />
+
       {/* Hero Section */}
       <section className="relative bg-gradient-to-br from-amber-600 via-amber-700 to-orange-800 text-white overflow-hidden shadow-xl">
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />

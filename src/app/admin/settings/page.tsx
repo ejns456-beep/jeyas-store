@@ -12,7 +12,10 @@ import {
   FiUpload,
   FiShield,
   FiShare2,
-  FiLock
+  FiLock,
+  FiImage,
+  FiPlus,
+  FiTrash2
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -68,18 +71,40 @@ export default function AdminSettingsPage() {
     primaryColor: '#D97706',
     secondaryColor: '#92400E',
     accentColor: '#FEF3C7',
+    heroImages: [] as any[],
     isMaintenanceMode: false,
   });
 
+  const [products, setProducts] = useState<any[]>([]);
+  const [uploadingSlideIdx, setUploadingSlideIdx] = useState<number | null>(null);
+
   useEffect(() => {
-    fetch('/api/settings')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.data) {
+    Promise.all([
+      fetch('/api/settings', { cache: 'no-store' }).then((res) => res.json()),
+      fetch('/api/products', { cache: 'no-store' }).then((res) => res.json()),
+    ])
+      .then(([settingsData, productsData]) => {
+        if (productsData.success && productsData.data) {
+          setProducts(productsData.data);
+        }
+        if (settingsData.success && settingsData.data) {
+          const existingSlides = Array.isArray(settingsData.data.heroImages)
+            ? settingsData.data.heroImages
+            : [];
+          const defaultSlides =
+            existingSlides.length > 0
+              ? existingSlides
+              : [
+                  { id: 's1', mediaUrl: '', mediaType: 'image', title: '', subtitle: '', productId: '' },
+                  { id: 's2', mediaUrl: '', mediaType: 'image', title: '', subtitle: '', productId: '' },
+                  { id: 's3', mediaUrl: '', mediaType: 'image', title: '', subtitle: '', productId: '' },
+                  { id: 's4', mediaUrl: '', mediaType: 'image', title: '', subtitle: '', productId: '' },
+                ];
           setFormData((prev) => ({
             ...prev,
-            ...data.data,
-            isMaintenanceMode: !!data.data.isMaintenanceMode,
+            ...settingsData.data,
+            heroImages: defaultSlides,
+            isMaintenanceMode: !!settingsData.data.isMaintenanceMode,
           }));
         }
       })
@@ -115,12 +140,61 @@ export default function AdminSettingsPage() {
 
   const tabs = [
     { id: 'general', label: 'General & Branding', icon: FiGlobe },
+    { id: 'banners', label: 'Offer Banners (பேனர்கள்)', icon: FiImage },
     { id: 'contact', label: 'Contact & Social', icon: FiPhone },
     { id: 'delivery', label: 'Delivery & Pricing', icon: FiTruck },
     { id: 'payment', label: 'Razorpay & Payment', icon: FiCreditCard },
     { id: 'whatsapp', label: 'WhatsApp API', icon: FaWhatsapp },
     { id: 'security', label: 'Admin Login & Password', icon: FiLock },
   ];
+
+  const handleSlideChange = (idx: number, field: string, value: any) => {
+    const updated = [...(formData.heroImages || [])];
+    updated[idx] = { ...updated[idx], [field]: value };
+    handleChange('heroImages', updated);
+  };
+
+  const handleAddSlide = () => {
+    const updated = [
+      ...(formData.heroImages || []),
+      { id: 's_' + Date.now(), mediaUrl: '', mediaType: 'image', title: '', subtitle: '', productId: '' },
+    ];
+    handleChange('heroImages', updated);
+  };
+
+  const handleRemoveSlide = (idx: number) => {
+    const updated = (formData.heroImages || []).filter((_: any, i: number) => i !== idx);
+    handleChange('heroImages', updated);
+  };
+
+  const handleSlideUpload = async (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingSlideIdx(idx);
+    const body = new FormData();
+    body.append('file', file);
+    try {
+      const res = await fetch('/api/upload', { method: 'POST', body });
+      const data = await res.json();
+      if (data.success && data.data?.url) {
+        const isVid = file.type.startsWith('video/');
+        const updated = [...(formData.heroImages || [])];
+        updated[idx] = {
+          ...updated[idx],
+          mediaUrl: data.data.url,
+          mediaType: isVid ? 'video' : 'image',
+        };
+        handleChange('heroImages', updated);
+        toast.success(`${isVid ? 'Video' : 'Image'} uploaded for Slide ${idx + 1}! Click Save All Changes.`);
+      } else {
+        toast.error(data.error || 'Upload failed');
+      }
+    } catch {
+      toast.error('Error uploading media');
+    } finally {
+      setUploadingSlideIdx(null);
+    }
+  };
 
   const handleUpdateCredentials = async () => {
     if (!currentPassword) {
@@ -312,6 +386,133 @@ export default function AdminSettingsPage() {
                   <span className="text-xs text-slate-400">Temporarily pause customer orders while updating the store</span>
                 </div>
               </label>
+            </div>
+          </div>
+        )}
+
+        {/* Offer Banners & New Launches Slider */}
+        {activeTab === 'banners' && (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <h2 className="text-lg font-black text-white">
+                  Offer &amp; New Launch Banner Slides (Image / Video)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Upload offer images or promo videos (up to 8MB). Link each slide to a product so customers can click &amp; order directly!
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddSlide}
+                className="bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <FiPlus /> Add Another Slide
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {(formData.heroImages || []).map((slide: any, idx: number) => (
+                <div
+                  key={slide.id || idx}
+                  className="bg-slate-900/70 p-4 sm:p-5 rounded-2xl border border-slate-800 space-y-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-amber-400 uppercase tracking-wider">
+                      Slide #{idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSlide(idx)}
+                      className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1"
+                    >
+                      <FiTrash2 className="w-3.5 h-3.5" /> Remove
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="sm:col-span-2">
+                      <label className="text-xs font-bold text-slate-300 block mb-1">
+                        Image or Video URL / Upload File
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={slide.mediaUrl || ''}
+                          onChange={(e) => handleSlideChange(idx, 'mediaUrl', e.target.value)}
+                          placeholder="Paste image/video URL or click Upload"
+                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        />
+                        <label className="bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded-xl cursor-pointer text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
+                          <FiUpload /> {uploadingSlideIdx === idx ? '...' : 'Upload'}
+                          <input
+                            type="file"
+                            accept="image/*,video/mp4,video/webm"
+                            className="hidden"
+                            onChange={(e) => handleSlideUpload(idx, e)}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-slate-300 block mb-1">Media Type</label>
+                      <select
+                        value={slide.mediaType || 'image'}
+                        onChange={(e) => handleSlideChange(idx, 'mediaType', e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                      >
+                        <option value="image">Image (Photo / Poster)</option>
+                        <option value="video">Video (MP4 / Promo)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="text-xs font-bold text-slate-300 block mb-1">
+                        Offer Title (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={slide.title || ''}
+                        onChange={(e) => handleSlideChange(idx, 'title', e.target.value)}
+                        placeholder="e.g. 🔥 20% OFF New Launch!"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-300 block mb-1">
+                        Subtitle (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={slide.subtitle || ''}
+                        onChange={(e) => handleSlideChange(idx, 'subtitle', e.target.value)}
+                        placeholder="e.g. Fresh Homemade Sambar Masala"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-300 block mb-1">
+                        Click Action → Direct Product Order
+                      </label>
+                      <select
+                        value={slide.productId || ''}
+                        onChange={(e) => handleSlideChange(idx, 'productId', e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                      >
+                        <option value="">All Products Page (/products)</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} {p.nameTa ? `(${p.nameTa})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}

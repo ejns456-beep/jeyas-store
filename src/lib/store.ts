@@ -24,6 +24,16 @@ export interface Customer {
   longitude?: number;
 }
 
+export interface BannerSlide {
+  id: string;
+  mediaUrl: string;
+  mediaType: 'image' | 'video';
+  title?: string;
+  subtitle?: string;
+  productId?: string;
+  linkUrl?: string;
+}
+
 export interface SiteSettings {
   siteName: string;
   siteNameTa?: string;
@@ -49,6 +59,7 @@ export interface SiteSettings {
   instagram?: string;
   facebook?: string;
   youtube?: string;
+  heroImages?: BannerSlide[];
 }
 
 interface AppState {
