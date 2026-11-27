@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { adminFetch } from '@/lib/admin-auth';
+import { adminFetch, getAdminUser, setAdminToken } from '@/lib/admin-auth';
 import {
   FiSettings,
   FiGlobe,
@@ -11,7 +11,8 @@ import {
   FiSave,
   FiUpload,
   FiShield,
-  FiShare2
+  FiShare2,
+  FiLock
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -20,6 +21,20 @@ export default function AdminSettingsPage() {
   const [activeTab, setActiveTab] = useState('general');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Admin credentials state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [updatingCreds, setUpdatingCreds] = useState(false);
+
+  useEffect(() => {
+    const user = getAdminUser();
+    if (user?.username) {
+      setNewUsername(user.username);
+    }
+  }, []);
 
   const [formData, setFormData] = useState({
     siteName: "Jaya's Homemade Food and Masalas",
@@ -104,7 +119,50 @@ export default function AdminSettingsPage() {
     { id: 'delivery', label: 'Delivery & Pricing', icon: FiTruck },
     { id: 'payment', label: 'Razorpay & Payment', icon: FiCreditCard },
     { id: 'whatsapp', label: 'WhatsApp API', icon: FaWhatsapp },
+    { id: 'security', label: 'Admin Login & Password', icon: FiLock },
   ];
+
+  const handleUpdateCredentials = async () => {
+    if (!currentPassword) {
+      toast.error('Please enter your current password');
+      return;
+    }
+    if (!newUsername.trim()) {
+      toast.error('Username cannot be empty');
+      return;
+    }
+    if (newPassword && newPassword !== confirmPassword) {
+      toast.error('New password and confirm password do not match');
+      return;
+    }
+
+    setUpdatingCreds(true);
+    try {
+      const res = await adminFetch('/api/admin/credentials', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword,
+          newUsername: newUsername.trim(),
+          newPassword: newPassword.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.data?.token) {
+        setAdminToken(data.data.token, data.data.admin);
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        toast.success('🔐 Admin Username & Password updated permanently!');
+      } else {
+        toast.error(data.error || 'Failed to update credentials');
+      }
+    } catch {
+      toast.error('Error updating admin credentials');
+    } finally {
+      setUpdatingCreds(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -535,6 +593,81 @@ export default function AdminSettingsPage() {
                 className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white font-mono"
               />
             </div>
+          </div>
+        )}
+
+        {/* Admin Login & Password */}
+        {activeTab === 'security' && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-black text-white border-b border-slate-800 pb-3">
+              Admin Login ID &amp; Password / அட்மின் கடவுச்சொல் மாற்றம்
+            </h2>
+            <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-xs text-amber-200 leading-relaxed">
+              🔐 உங்கள் Admin Panel Username (ID) மற்றும் Password-ஐ எப்போது வேண்டுமானாலும் இங்கே மாற்றிக்கொள்ளலாம். மாற்றங்கள் உடனடியாக Database-இல் சேமிக்கப்படும்.
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Admin Username (User ID) *
+                </label>
+                <input
+                  type="text"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="e.g. jaya_admin"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Current Password (தற்போதைய பாஸ்வேர்ட்) *
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter current password"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  New Password (புதிய பாஸ்வேர்ட் - மாற்ற வேண்டுமெனில்)
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Minimum 4 characters (optional)"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-300 block mb-1">
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleUpdateCredentials}
+              disabled={updatingCreds}
+              className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow-lg transition disabled:opacity-50"
+            >
+              {updatingCreds ? 'Updating...' : 'Update Admin ID & Password 🔐'}
+            </button>
           </div>
         )}
       </form>
